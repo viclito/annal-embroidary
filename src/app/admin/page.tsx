@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AdminLogin } from "@/components/admin/admin-login";
 import { PriceManager } from "@/components/admin/price-manager";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getAllAdminUsersForSuperAdmin } from "@/lib/admin-users";
+import { getAuthNotice, getCurrentAdmin } from "@/lib/auth";
 import { getTodayIstIso } from "@/lib/order-utils";
 import {
   getAllDesignsForAdmin,
@@ -19,10 +20,14 @@ export const metadata: Metadata = {
 };
 
 async function AdminGate() {
-  const authed = await isAdminAuthenticated();
-  if (!authed) {
-    return <AdminLogin />;
+  const currentAdmin = await getCurrentAdmin();
+  if (!currentAdmin) {
+    const notice = await getAuthNotice();
+    return <AdminLogin notice={notice} />;
   }
+
+  const can = (perm: (typeof currentAdmin.permissions)[number]) =>
+    currentAdmin.isSuperAdmin || currentAdmin.permissions.includes(perm);
 
   const [
     items,
@@ -32,18 +37,32 @@ async function AdminGate() {
     galleryItems,
     reviews,
     designs,
+    adminUsersList,
   ] = await Promise.all([
-    getAllPricingItemsForAdmin(),
-    getRecentInquiries(30),
-    getOrdersForAdmin(),
-    getNextAutoOrderCode(),
-    getAllGalleryItemsForAdmin(),
-    getAllReviewsForAdmin(),
-    getAllDesignsForAdmin(),
+    can("prices") || can("orders") || can("overview")
+      ? getAllPricingItemsForAdmin()
+      : Promise.resolve([]),
+    can("inquiries") || can("overview")
+      ? getRecentInquiries(30)
+      : Promise.resolve([]),
+    can("orders") || can("overview")
+      ? getOrdersForAdmin()
+      : Promise.resolve([]),
+    can("orders") ? getNextAutoOrderCode() : Promise.resolve("AE-1001"),
+    can("gallery") ? getAllGalleryItemsForAdmin() : Promise.resolve([]),
+    can("reviews") ? getAllReviewsForAdmin() : Promise.resolve([]),
+    can("designs") || can("orders")
+      ? getAllDesignsForAdmin()
+      : Promise.resolve([]),
+    currentAdmin.isSuperAdmin
+      ? getAllAdminUsersForSuperAdmin()
+      : Promise.resolve([]),
   ]);
 
   return (
     <PriceManager
+      currentAdmin={currentAdmin}
+      adminUsers={adminUsersList}
       items={items}
       inquiries={inquiries}
       orders={orders}

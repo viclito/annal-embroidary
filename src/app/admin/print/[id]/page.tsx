@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import QRCode from "qrcode";
 import { PrintToolbar } from "@/components/admin/print-toolbar";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { getOrderByIdForAdmin } from "@/lib/orders";
 import {
   formatDisplayDate,
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 async function PrintableOrder({ params }: { params: Promise<{ id: string }> }) {
-  const authed = await isAdminAuthenticated();
+  const authed = await requireAdminPermission("orders");
   if (!authed) {
     redirect("/admin");
   }

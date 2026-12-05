@@ -22,10 +22,13 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
+  ShieldCheck,
   Star,
   Store,
   Tag,
   Trash2,
+  UserPlus,
+  Users,
   X,
 } from "lucide-react";
 import { logoutAdminAction } from "@/actions/admin-auth";
@@ -44,7 +47,10 @@ import {
   type OrderPrefill,
 } from "@/components/admin/orders-manager";
 import { ReviewsManager } from "@/components/admin/reviews-manager";
+import { TeamManager } from "@/components/admin/team-manager";
 import type {
+  AdminPermission,
+  AdminUser,
   DesignItem,
   GalleryItem,
   Inquiry,
@@ -52,6 +58,7 @@ import type {
   PricingItem,
   Review,
 } from "@/db/schema";
+import type { AdminSessionUser } from "@/lib/auth";
 import {
   formatDisplayDate,
   getPaymentSummary,
@@ -67,7 +74,8 @@ type AdminSection =
   | "gallery"
   | "designs"
   | "reviews"
-  | "shop";
+  | "shop"
+  | "team";
 
 const BAR_COLORS = ["#b5a4c8", "#7F629E", "#D6CBE3", "#583E74"] as const;
 
@@ -249,6 +257,8 @@ function PriceRowEditor({ item }: { item: PricingItem }) {
 }
 
 export function PriceManager({
+  currentAdmin,
+  adminUsers,
   items,
   inquiries,
   orders,
@@ -258,6 +268,8 @@ export function PriceManager({
   designs,
   todayIso,
 }: {
+  currentAdmin: AdminSessionUser;
+  adminUsers: AdminUser[];
   items: PricingItem[];
   inquiries: Inquiry[];
   orders: Order[];
@@ -267,7 +279,26 @@ export function PriceManager({
   designs: DesignItem[];
   todayIso: string;
 }) {
-  const [section, setSection] = useState<AdminSection>("overview");
+  const can = (perm: AdminPermission) =>
+    currentAdmin.isSuperAdmin || currentAdmin.permissions.includes(perm);
+
+  const initialSection: AdminSection = can("overview")
+    ? "overview"
+    : can("orders")
+      ? "orders"
+      : can("prices")
+        ? "prices"
+        : can("inquiries")
+          ? "inquiries"
+          : can("gallery")
+            ? "gallery"
+            : can("designs")
+              ? "designs"
+              : can("reviews")
+                ? "reviews"
+                : "shop";
+
+  const [section, setSection] = useState<AdminSection>(initialSection);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [pricesExpanded, setPricesExpanded] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -280,6 +311,14 @@ export function PriceManager({
   const [isPending, startTransition] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+
+  const pendingAdmins = useMemo(
+    () =>
+      currentAdmin.isSuperAdmin
+        ? adminUsers.filter((u) => u.status === "pending")
+        : [],
+    [adminUsers, currentAdmin.isSuperAdmin]
+  );
 
   const categoryCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -431,199 +470,237 @@ export function PriceManager({
         </div>
 
         <nav aria-label="Admin navigation" className="space-y-1">
-          <button
-            type="button"
-            onClick={() => navigateTo("overview")}
-            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-              section === "overview"
-                ? "bg-[#b5a4c8]/28 text-[#191421]"
-                : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
-            } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
-          >
-            <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!sidebarCollapsed ? <span>Dashboard</span> : null}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateTo("orders")}
-            className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-              section === "orders"
-                ? "bg-[#b5a4c8]/28 text-[#191421]"
-                : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
-            } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
-          >
-            <span className="flex items-center gap-3">
-              <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!sidebarCollapsed ? <span>Orders</span> : null}
-            </span>
-            {!sidebarCollapsed && activeOrders.length > 0 ? (
-              <span className="tabular-nums rounded-full bg-[#583E74] px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                {activeOrders.length}
-              </span>
-            ) : null}
-          </button>
-
-          <div>
+          {can("overview") ? (
             <button
               type="button"
-              onClick={() => {
-                if (sidebarCollapsed) {
-                  navigateTo("prices", "All");
-                } else {
-                  setPricesExpanded((v) => !v);
-                  setSection("prices");
-                }
-              }}
+              onClick={() => navigateTo("overview")}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                section === "overview"
+                  ? "bg-[#b5a4c8]/28 text-[#191421]"
+                  : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
+              } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+            >
+              <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed ? <span>Dashboard</span> : null}
+            </button>
+          ) : null}
+
+          {can("orders") ? (
+            <button
+              type="button"
+              onClick={() => navigateTo("orders")}
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                section === "prices"
+                section === "orders"
                   ? "bg-[#b5a4c8]/28 text-[#191421]"
                   : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
               } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
             >
               <span className="flex items-center gap-3">
-                <Tag className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {!sidebarCollapsed ? <span>Starting Prices</span> : null}
+                <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed ? <span>Orders</span> : null}
               </span>
-              {!sidebarCollapsed ? (
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${
-                    pricesExpanded ? "rotate-180" : ""
-                  }`}
-                  aria-hidden="true"
-                />
+              {!sidebarCollapsed && activeOrders.length > 0 ? (
+                <span className="tabular-nums rounded-full bg-[#583E74] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  {activeOrders.length}
+                </span>
               ) : null}
             </button>
+          ) : null}
 
-            {!sidebarCollapsed && pricesExpanded ? (
-              <div className="ml-5 mt-1 space-y-0.5 border-l border-[#b5a4c8]/40 pl-3">
-                <button
-                  type="button"
-                  onClick={() => navigateTo("prices", "All")}
-                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    section === "prices" && selectedCategory === "All"
-                      ? "text-[#191421]"
-                      : "text-[#645975] hover:text-[#191421]"
-                  }`}
-                >
-                  <span>All categories</span>
-                  <span className="tabular-nums rounded-full bg-[#583E74] px-1.5 py-0.5 text-[10px] text-white">
-                    {items.length}
-                  </span>
-                </button>
-                {categoryCounts.map(([cat, count]) => (
+          {can("prices") ? (
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (sidebarCollapsed) {
+                    navigateTo("prices", "All");
+                  } else {
+                    setPricesExpanded((v) => !v);
+                    setSection("prices");
+                  }
+                }}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                  section === "prices"
+                    ? "bg-[#b5a4c8]/28 text-[#191421]"
+                    : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
+                } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+              >
+                <span className="flex items-center gap-3">
+                  <Tag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {!sidebarCollapsed ? <span>Starting Prices</span> : null}
+                </span>
+                {!sidebarCollapsed ? (
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      pricesExpanded ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </button>
+
+              {!sidebarCollapsed && pricesExpanded ? (
+                <div className="ml-5 mt-1 space-y-0.5 border-l border-[#b5a4c8]/40 pl-3">
                   <button
-                    key={cat}
                     type="button"
-                    onClick={() => navigateTo("prices", cat)}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                      section === "prices" && selectedCategory === cat
+                    onClick={() => navigateTo("prices", "All")}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      section === "prices" && selectedCategory === "All"
                         ? "text-[#191421]"
                         : "text-[#645975] hover:text-[#191421]"
                     }`}
                   >
-                    <span className="truncate pr-2">{cat}</span>
-                    <span className="tabular-nums text-[11px] text-[#8E73AC]">
-                      {count}
+                    <span>All categories</span>
+                    <span className="tabular-nums rounded-full bg-[#583E74] px-1.5 py-0.5 text-[10px] text-white">
+                      {items.length}
                     </span>
                   </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
+                  {categoryCounts.map(([cat, count]) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => navigateTo("prices", cat)}
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                        section === "prices" && selectedCategory === cat
+                          ? "text-[#191421]"
+                          : "text-[#645975] hover:text-[#191421]"
+                      }`}
+                    >
+                      <span className="truncate pr-2">{cat}</span>
+                      <span className="tabular-nums text-[11px] text-[#8E73AC]">
+                        {count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
-          <button
-            type="button"
-            onClick={() => navigateTo("inquiries")}
-            className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-              section === "inquiries"
-                ? "bg-[#b5a4c8]/28 text-[#191421]"
-                : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
-            } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
-          >
-            <span className="flex items-center gap-3">
-              <Inbox className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!sidebarCollapsed ? <span>Quote Requests</span> : null}
-            </span>
-            {!sidebarCollapsed && inquiries.length > 0 ? (
-              <span className="tabular-nums rounded-full bg-[#583E74] px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                {inquiries.length}
+          {can("inquiries") ? (
+            <button
+              type="button"
+              onClick={() => navigateTo("inquiries")}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                section === "inquiries"
+                  ? "bg-[#b5a4c8]/28 text-[#191421]"
+                  : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
+              } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+            >
+              <span className="flex items-center gap-3">
+                <Inbox className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed ? <span>Quote Requests</span> : null}
               </span>
-            ) : null}
-          </button>
+              {!sidebarCollapsed && inquiries.length > 0 ? (
+                <span className="tabular-nums rounded-full bg-[#583E74] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  {inquiries.length}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
 
-          <button
-            type="button"
-            onClick={() => navigateTo("gallery")}
-            className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-              section === "gallery"
-                ? "bg-[#b5a4c8]/28 text-[#191421]"
-                : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
-            } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
-          >
-            <span className="flex items-center gap-3">
-              <Images className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!sidebarCollapsed ? <span>Gallery</span> : null}
-            </span>
-            {!sidebarCollapsed && galleryItems.length > 0 ? (
-              <span className="tabular-nums text-[11px] text-[#8E73AC]">
-                {galleryItems.length}
+          {can("gallery") ? (
+            <button
+              type="button"
+              onClick={() => navigateTo("gallery")}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                section === "gallery"
+                  ? "bg-[#b5a4c8]/28 text-[#191421]"
+                  : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
+              } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+            >
+              <span className="flex items-center gap-3">
+                <Images className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed ? <span>Gallery</span> : null}
               </span>
-            ) : null}
-          </button>
+              {!sidebarCollapsed && galleryItems.length > 0 ? (
+                <span className="tabular-nums text-[11px] text-[#8E73AC]">
+                  {galleryItems.length}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
 
-          <button
-            type="button"
-            onClick={() => navigateTo("designs")}
-            className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-              section === "designs"
-                ? "bg-[#b5a4c8]/28 text-[#191421]"
-                : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
-            } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
-          >
-            <span className="flex items-center gap-3">
-              <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!sidebarCollapsed ? <span>Designs</span> : null}
-            </span>
-            {!sidebarCollapsed && designs.length > 0 ? (
-              <span className="tabular-nums text-[11px] text-[#8E73AC]">
-                {designs.length}
+          {can("designs") ? (
+            <button
+              type="button"
+              onClick={() => navigateTo("designs")}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                section === "designs"
+                  ? "bg-[#b5a4c8]/28 text-[#191421]"
+                  : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
+              } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+            >
+              <span className="flex items-center gap-3">
+                <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed ? <span>Designs</span> : null}
               </span>
-            ) : null}
-          </button>
+              {!sidebarCollapsed && designs.length > 0 ? (
+                <span className="tabular-nums text-[11px] text-[#8E73AC]">
+                  {designs.length}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
 
-          <button
-            type="button"
-            onClick={() => navigateTo("reviews")}
-            className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-              section === "reviews"
-                ? "bg-[#b5a4c8]/28 text-[#191421]"
-                : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
-            } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
-          >
-            <span className="flex items-center gap-3">
-              <Star className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!sidebarCollapsed ? <span>Reviews</span> : null}
-            </span>
-            {!sidebarCollapsed && reviews.length > 0 ? (
-              <span className="tabular-nums text-[11px] text-[#8E73AC]">
-                {reviews.length}
+          {can("reviews") ? (
+            <button
+              type="button"
+              onClick={() => navigateTo("reviews")}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                section === "reviews"
+                  ? "bg-[#b5a4c8]/28 text-[#191421]"
+                  : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
+              } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+            >
+              <span className="flex items-center gap-3">
+                <Star className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed ? <span>Reviews</span> : null}
               </span>
-            ) : null}
-          </button>
+              {!sidebarCollapsed && reviews.length > 0 ? (
+                <span className="tabular-nums text-[11px] text-[#8E73AC]">
+                  {reviews.length}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
 
-          <button
-            type="button"
-            onClick={() => navigateTo("shop")}
-            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-              section === "shop"
-                ? "bg-[#b5a4c8]/28 text-[#191421]"
-                : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
-            } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
-          >
-            <Store className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!sidebarCollapsed ? <span>Shop Info</span> : null}
-          </button>
+          {currentAdmin.isSuperAdmin ? (
+            <button
+              type="button"
+              onClick={() => navigateTo("team")}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                section === "team"
+                  ? "bg-[#b5a4c8]/28 text-[#191421]"
+                  : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
+              } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+            >
+              <span className="flex items-center gap-3">
+                <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed ? <span>Team &amp; Access</span> : null}
+              </span>
+              {!sidebarCollapsed && pendingAdmins.length > 0 ? (
+                <span className="tabular-nums rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  {pendingAdmins.length}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
+
+          {can("overview") ? (
+            <button
+              type="button"
+              onClick={() => navigateTo("shop")}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                section === "shop"
+                  ? "bg-[#b5a4c8]/28 text-[#191421]"
+                  : "text-[#645975] hover:bg-[#F4F1F8] hover:text-[#191421]"
+              } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
+            >
+              <Store className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed ? <span>Shop Info</span> : null}
+            </button>
+          ) : null}
 
           <Link
             href="/"
@@ -724,7 +801,7 @@ export function PriceManager({
                   onChange={(e) => {
                     const next = e.target.value;
                     setSearchQuery(next);
-                    if (next.trim() && section === "overview") {
+                    if (next.trim() && section === "overview" && can("orders")) {
                       setSection("orders");
                     }
                   }}
@@ -736,40 +813,74 @@ export function PriceManager({
             </div>
 
             <div className="flex shrink-0 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => navigateTo("inquiries")}
-                aria-label="View quote requests"
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#b5a4c8]/35 bg-white text-[#191421] hover:border-[#583E74]"
-              >
-                <Bell className="h-4 w-4" aria-hidden="true" />
-                {inquiries.length > 0 ? (
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#583E74]" />
-                ) : null}
-              </button>
+              {currentAdmin.isSuperAdmin && pendingAdmins.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => navigateTo("team")}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                >
+                  <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {pendingAdmins.length} Admin Request
+                    {pendingAdmins.length > 1 ? "s" : ""}
+                  </span>
+                  <span className="sm:hidden">{pendingAdmins.length}</span>
+                </button>
+              ) : null}
+
+              {can("inquiries") ? (
+                <button
+                  type="button"
+                  onClick={() => navigateTo("inquiries")}
+                  aria-label="View quote requests"
+                  className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#b5a4c8]/35 bg-white text-[#191421] hover:border-[#583E74]"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {inquiries.length > 0 ? (
+                    <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#583E74]" />
+                  ) : null}
+                </button>
+              ) : null}
 
               <div className="hidden items-center gap-2.5 rounded-xl border border-[#b5a4c8]/35 bg-white px-3 py-1.5 sm:flex">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#583E74] text-xs font-semibold text-white">
-                  AE
-                </span>
+                {currentAdmin.avatarUrl ? (
+                  <img
+                    src={currentAdmin.avatarUrl}
+                    alt={currentAdmin.name}
+                    className="h-7 w-7 rounded-full object-cover ring-1 ring-black/10"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#583E74] text-xs font-semibold text-white">
+                    {currentAdmin.name.slice(0, 2).toUpperCase()}
+                  </span>
+                )}
                 <div className="leading-tight">
-                  <p className="text-xs font-semibold text-[#191421]">
-                    {SHOP_INFO.name}
+                  <p className="max-w-[140px] truncate text-xs font-semibold text-[#191421]">
+                    {currentAdmin.name}
                   </p>
-                  <p className="text-[11px] text-[#645975]">
-                    {SHOP_INFO.city}
+                  <p className="flex items-center gap-1 text-[11px] text-[#645975]">
+                    {currentAdmin.isSuperAdmin ? (
+                      <ShieldCheck
+                        className="h-3 w-3 text-[#583E74]"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span>{currentAdmin.roleLabel}</span>
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => openNewOrderModal(null)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#583E74] px-3.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(88,62,116,0.12)] transition-colors hover:bg-[#462F5E] sm:px-4 sm:text-sm"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>New order</span>
-              </button>
+              {can("orders") ? (
+                <button
+                  type="button"
+                  onClick={() => openNewOrderModal(null)}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#583E74] px-3.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(88,62,116,0.12)] transition-colors hover:bg-[#462F5E] sm:px-4 sm:text-sm"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>New order</span>
+                </button>
+              ) : null}
             </div>
           </div>
         </header>
@@ -777,7 +888,42 @@ export function PriceManager({
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
           <div className="grid gap-5 xl:grid-cols-12">
             <div className="space-y-5 xl:col-span-8">
-              {section === "overview" ? (
+              {currentAdmin.isSuperAdmin &&
+              pendingAdmins.length > 0 &&
+              section !== "team" ? (
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#583E74]/30 bg-white p-4 shadow-xs">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F4F1F8] text-[#583E74]">
+                      <UserPlus className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold text-[#191421]">
+                        {pendingAdmins.length} new admin registration{" "}
+                        {pendingAdmins.length === 1 ? "request" : "requests"}
+                      </p>
+                      <p className="text-xs text-[#645975]">
+                        {pendingAdmins
+                          .map((u) => u.name || u.email)
+                          .slice(0, 2)
+                          .join(", ")}
+                        {pendingAdmins.length > 2
+                          ? ` +${pendingAdmins.length - 2} more`
+                          : ""}{" "}
+                        waiting for role assignment or approval.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("team")}
+                    className="rounded-xl bg-[#583E74] px-4 py-2 text-xs font-semibold text-white hover:bg-[#462F5E]"
+                  >
+                    Review &amp; Assign Role
+                  </button>
+                </section>
+              ) : null}
+
+              {section === "overview" && can("overview") ? (
                 <>
                   {dueAlerts.length > 0 ? (
                     <section className="rounded-2xl border border-amber-300 bg-amber-50/90 p-5">
@@ -791,13 +937,15 @@ export function PriceManager({
                             Due Today / Overdue ({dueAlerts.length})
                           </h2>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => navigateTo("orders")}
-                          className="text-xs font-semibold text-amber-900 underline underline-offset-2"
-                        >
-                          View all orders
-                        </button>
+                        {can("orders") ? (
+                          <button
+                            type="button"
+                            onClick={() => navigateTo("orders")}
+                            className="text-xs font-semibold text-amber-900 underline underline-offset-2"
+                          >
+                            View all orders
+                          </button>
+                        ) : null}
                       </div>
 
                       <div className="mt-3 divide-y divide-amber-200/80">
@@ -831,14 +979,16 @@ export function PriceManager({
                                 </p>
                               </div>
 
-                              <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => handleMarkOrderReady(ord.id)}
-                                className="rounded-xl bg-[#583E74] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#462F5E]"
-                              >
-                                Mark Ready
-                              </button>
+                              {can("orders") ? (
+                                <button
+                                  type="button"
+                                  disabled={isPending}
+                                  onClick={() => handleMarkOrderReady(ord.id)}
+                                  className="rounded-xl bg-[#583E74] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#462F5E]"
+                                >
+                                  Mark Ready
+                                </button>
+                              ) : null}
                             </div>
                           );
                         })}
@@ -986,13 +1136,15 @@ export function PriceManager({
                           Latest garments currently in progress
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => navigateTo("orders")}
-                        className="rounded-xl bg-[#583E74] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#462F5E]"
-                      >
-                        Manage orders
-                      </button>
+                      {can("orders") ? (
+                        <button
+                          type="button"
+                          onClick={() => navigateTo("orders")}
+                          className="rounded-xl bg-[#583E74] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#462F5E]"
+                        >
+                          Manage orders
+                        </button>
+                      ) : null}
                     </div>
 
                     {activeOrders.length === 0 ? (
@@ -1043,13 +1195,15 @@ export function PriceManager({
                           Select a category to edit individual starting rates
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => navigateTo("prices", "All")}
-                        className="rounded-xl border border-[#b5a4c8]/45 px-3.5 py-1.5 text-xs font-medium text-[#191421] hover:border-[#583E74]"
-                      >
-                        Manage prices
-                      </button>
+                      {can("prices") ? (
+                        <button
+                          type="button"
+                          onClick={() => navigateTo("prices", "All")}
+                          className="rounded-xl border border-[#b5a4c8]/45 px-3.5 py-1.5 text-xs font-medium text-[#191421] hover:border-[#583E74]"
+                        >
+                          Manage prices
+                        </button>
+                      ) : null}
                     </div>
 
                     <div className="mt-4 divide-y divide-[#b5a4c8]/25">
@@ -1107,7 +1261,7 @@ export function PriceManager({
                 </>
               ) : null}
 
-              {section === "orders" ? (
+              {section === "orders" && can("orders") ? (
                 <OrdersManager
                   orders={orders}
                   searchQuery={searchQuery}
@@ -1115,7 +1269,7 @@ export function PriceManager({
                 />
               ) : null}
 
-              {section === "prices" ? (
+              {section === "prices" && can("prices") ? (
                 <section className="rounded-2xl border border-[#b5a4c8]/30 bg-white p-5 sm:p-6">
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div>
@@ -1181,7 +1335,7 @@ export function PriceManager({
                 </section>
               ) : null}
 
-              {section === "inquiries" ? (
+              {section === "inquiries" && can("inquiries") ? (
                 <section className="rounded-2xl border border-[#b5a4c8]/30 bg-white p-5 sm:p-6">
                   <h1 className="text-lg font-semibold tracking-[-0.025em] text-[#191421]">
                     Customer Quote Requests ({filteredInquiries.length})
@@ -1250,7 +1404,7 @@ export function PriceManager({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
-                              {inq.status !== "converted" ? (
+                              {inq.status !== "converted" && can("orders") ? (
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1291,19 +1445,23 @@ export function PriceManager({
                 </section>
               ) : null}
 
-              {section === "gallery" ? (
+              {section === "gallery" && can("gallery") ? (
                 <GalleryManager items={galleryItems} />
               ) : null}
 
-              {section === "designs" ? (
+              {section === "designs" && can("designs") ? (
                 <DesignsManager items={designs} />
               ) : null}
 
-              {section === "reviews" ? (
+              {section === "reviews" && can("reviews") ? (
                 <ReviewsManager items={reviews} />
               ) : null}
 
-              {section === "shop" ? (
+              {section === "team" && currentAdmin.isSuperAdmin ? (
+                <TeamManager users={adminUsers} />
+              ) : null}
+
+              {section === "shop" && can("overview") ? (
                 <section className="rounded-2xl border border-[#b5a4c8]/30 bg-white p-5 sm:p-6">
                   <h1 className="text-lg font-semibold tracking-[-0.025em] text-[#191421]">
                     Shop Details
@@ -1347,13 +1505,15 @@ export function PriceManager({
                     </h2>
                     <p className="text-xs text-[#645975]">Quick actions</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddPriceModal(true)}
-                    className="rounded-lg border border-[#b5a4c8]/45 px-2.5 py-1 text-xs font-medium text-[#191421] hover:border-[#583E74]"
-                  >
-                    + Add price
-                  </button>
+                  {can("prices") ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddPriceModal(true)}
+                      className="rounded-lg border border-[#b5a4c8]/45 px-2.5 py-1 text-xs font-medium text-[#191421] hover:border-[#583E74]"
+                    >
+                      + Add price
+                    </button>
+                  ) : null}
                 </div>
 
                 <div className="mt-4 rounded-2xl bg-gradient-to-br from-[#C8B9D9] via-[#b5a4c8] to-[#9882B3] p-5 text-[#191421]">
@@ -1373,24 +1533,28 @@ export function PriceManager({
                   </p>
                 </div>
 
-                <div className="mt-4 grid grid-cols-4 gap-2 text-center">
-                  <button
-                    type="button"
-                    onClick={() => openNewOrderModal(null)}
-                    className="flex flex-col items-center gap-1.5 rounded-xl bg-[#F4F1F8] p-2.5 text-[11px] font-medium text-[#191421] hover:bg-[#E8E1F0]"
-                  >
-                    <Plus className="h-4 w-4 text-[#583E74]" aria-hidden="true" />
-                    <span>Order</span>
-                  </button>
+                <div className="mt-4 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+                  {can("orders") ? (
+                    <button
+                      type="button"
+                      onClick={() => openNewOrderModal(null)}
+                      className="flex flex-col items-center gap-1.5 rounded-xl bg-[#F4F1F8] p-2.5 text-[11px] font-medium text-[#191421] hover:bg-[#E8E1F0]"
+                    >
+                      <Plus className="h-4 w-4 text-[#583E74]" aria-hidden="true" />
+                      <span>Order</span>
+                    </button>
+                  ) : null}
 
-                  <button
-                    type="button"
-                    onClick={() => navigateTo("prices", "All")}
-                    className="flex flex-col items-center gap-1.5 rounded-xl bg-[#F4F1F8] p-2.5 text-[11px] font-medium text-[#191421] hover:bg-[#E8E1F0]"
-                  >
-                    <Tag className="h-4 w-4 text-[#583E74]" aria-hidden="true" />
-                    <span>Prices</span>
-                  </button>
+                  {can("prices") ? (
+                    <button
+                      type="button"
+                      onClick={() => navigateTo("prices", "All")}
+                      className="flex flex-col items-center gap-1.5 rounded-xl bg-[#F4F1F8] p-2.5 text-[11px] font-medium text-[#191421] hover:bg-[#E8E1F0]"
+                    >
+                      <Tag className="h-4 w-4 text-[#583E74]" aria-hidden="true" />
+                      <span>Prices</span>
+                    </button>
+                  ) : null}
 
                   <a
                     href={buildWhatsAppUrl(
@@ -1420,58 +1584,60 @@ export function PriceManager({
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[#b5a4c8]/30 bg-white p-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-[#191421]">
-                    Recent Quote Requests
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo("inquiries")}
-                    className="text-xs font-medium text-[#645975] hover:text-[#191421]"
-                  >
-                    See all
-                  </button>
-                </div>
-
-                {filteredInquiries.length === 0 ? (
-                  <p className="mt-4 rounded-xl bg-[#F4F1F8] p-4 text-xs leading-relaxed text-[#645975]">
-                    No quote requests yet. Customer submissions from the landing
-                    page will show up here.
-                  </p>
-                ) : (
-                  <div className="mt-3 divide-y divide-[#b5a4c8]/25">
-                    {filteredInquiries.slice(0, 5).map((inq) => (
-                      <div
-                        key={inq.id}
-                        className="flex items-center justify-between gap-3 py-3"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4F1F8] text-xs font-semibold text-[#583E74]">
-                            {inq.customerName.slice(0, 2).toUpperCase()}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-[#191421]">
-                              {inq.customerName}
-                            </p>
-                            <p className="truncate text-[11px] text-[#645975]">
-                              {inq.workType}
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => navigateTo("inquiries")}
-                          className="shrink-0 rounded-lg border border-[#b5a4c8]/45 px-2.5 py-1 text-[11px] font-medium text-[#191421] hover:border-[#583E74]"
-                        >
-                          Open
-                        </button>
-                      </div>
-                    ))}
+              {can("inquiries") ? (
+                <div className="rounded-2xl border border-[#b5a4c8]/30 bg-white p-5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-[#191421]">
+                      Recent Quote Requests
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo("inquiries")}
+                      className="text-xs font-medium text-[#645975] hover:text-[#191421]"
+                    >
+                      See all
+                    </button>
                   </div>
-                )}
-              </div>
+
+                  {filteredInquiries.length === 0 ? (
+                    <p className="mt-4 rounded-xl bg-[#F4F1F8] p-4 text-xs leading-relaxed text-[#645975]">
+                      No quote requests yet. Customer submissions from the
+                      landing page will show up here.
+                    </p>
+                  ) : (
+                    <div className="mt-3 divide-y divide-[#b5a4c8]/25">
+                      {filteredInquiries.slice(0, 5).map((inq) => (
+                        <div
+                          key={inq.id}
+                          className="flex items-center justify-between gap-3 py-3"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4F1F8] text-xs font-semibold text-[#583E74]">
+                              {inq.customerName.slice(0, 2).toUpperCase()}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-[#191421]">
+                                {inq.customerName}
+                              </p>
+                              <p className="truncate text-[11px] text-[#645975]">
+                                {inq.workType}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => navigateTo("inquiries")}
+                            className="shrink-0 rounded-lg border border-[#b5a4c8]/45 px-2.5 py-1 text-[11px] font-medium text-[#191421] hover:border-[#583E74]"
+                          >
+                            Open
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </aside>
           </div>
         </main>

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { db } from "@/db";
 import { galleryItems } from "@/db/schema";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { GALLERY_CACHE_TAG } from "@/lib/orders";
 import { galleryItemSchema } from "@/lib/validations";
 
@@ -22,8 +22,8 @@ function invalidateGallery() {
 export async function createGalleryItemAction(
   formData: FormData
 ): Promise<GalleryActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("gallery"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   const parsed = galleryItemSchema.safeParse({
@@ -52,8 +52,8 @@ export async function toggleGalleryItemAction(
   id: number,
   nextActive: boolean
 ): Promise<GalleryActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("gallery"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   await db
@@ -68,8 +68,8 @@ export async function toggleGalleryItemAction(
 export async function deleteGalleryItemAction(
   id: number
 ): Promise<GalleryActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("gallery"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   await db.delete(galleryItems).where(eq(galleryItems.id, id));

@@ -37,9 +37,6 @@ export function Navbar() {
           <Link href="/#pricing" className="transition-colors hover:text-[var(--ink)]">
             {t.nav.prices}
           </Link>
-          <Link href="/track" className="transition-colors hover:text-[var(--ink)]">
-            {t.nav.track}
-          </Link>
           <Link href="/#process" className="transition-colors hover:text-[var(--ink)]">
             {t.nav.process}
           </Link>
@@ -83,23 +80,16 @@ export function Navbar() {
 
           <Link
             href="/track"
-            className="text-xs font-medium text-[var(--accent)] transition-colors hover:text-[var(--ink)] md:hidden"
+            className="text-xs font-medium text-[var(--accent)] transition-colors hover:text-[var(--ink)] sm:hidden"
           >
             {t.nav.trackShort}
           </Link>
 
           <Link
-            href="/admin"
-            className="hidden text-sm font-medium text-[var(--muted)] transition-colors hover:text-[var(--ink)] lg:inline-block"
-          >
-            {t.nav.admin}
-          </Link>
-
-          <Link
-            href="/#quote"
+            href="/track"
             className="hidden min-h-9 items-center justify-center whitespace-nowrap rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)] active:scale-[0.98] sm:inline-flex sm:min-h-10 sm:px-5 sm:text-sm"
           >
-            {t.nav.quote}
+            {t.nav.track}
           </Link>
         </div>
       </div>

@@ -12,9 +12,9 @@ export const COPY = {
       quote: "Request Quote",
     },
     hero: {
-      titleLine1: "Single-Frame Precision",
-      titleLine2: "For Bridal & Custom Embroidery",
-      sub: "Full bridal blouses, unbroken saree pallus, kurtis, and custom crests—stitched cleanly in one extra-large 20×48″ frame in Kallakurichi.",
+      titleLine1: "Stitched to Perfection,",
+      titleLine2: "Made Uniquely Yours",
+      sub: "Every motif, curve, and border is crafted with precision—giving your bridal blouses, saree pallus, and custom outfits a one-of-a-kind finish in Kallakurichi.",
       cta: "Request a Quote — Free Estimate",
       startingRate: "Starting Rate",
       bridalLabel: "Bridal Blouse Work",
@@ -40,7 +40,6 @@ export const COPY = {
     },
     pricing: {
       heading: "Transparent Starting Rates",
-      sub: "Updated directly by our shop. Final quote depends on stitch density, stonework, and fabric.",
       all: "All",
       empty:
         "Price guide is currently being updated. Message us on WhatsApp or send a quote request below for today's rates.",
@@ -175,9 +174,9 @@ export const COPY = {
       quote: "விலை கேட்க",
     },
     hero: {
-      titleLine1: "ஒற்றை ஃப்ரேமில் துல்லியமான",
-      titleLine2: "மணமகள் & கஸ்டம் எம்பிராய்டரி",
-      sub: "முழு மணமகள் பிளவுஸ், தொடர்ச்சியான சேலை முந்தானை, குர்த்தி மற்றும் லோகோ வேலைப்பாடுகள்—கள்ளக்குறிச்சியில் 20×48″ பெரிய ஃப்ரேமில் நேர்த்தியாகத் தைக்கப்படுகிறது.",
+      titleLine1: "நேர்த்தியான தையலில்",
+      titleLine2: "தனித்துவமான வடிவமைப்பு",
+      sub: "மணமகள் பிளவுஸ் முதல் சேலை முந்தானை வரை, ஒவ்வொரு டிசைனையும் மிகத் துல்லியமாகத் தைத்து உங்கள் ஆடையைத் தனித்துவமாக்குகிறோம்.",
       cta: "இலவச விலை மதிப்பீடு கேளுங்கள்",
       startingRate: "ஆரம்ப விலை",
       bridalLabel: "மணமகள் பிளவுஸ்",
@@ -203,7 +202,6 @@ export const COPY = {
     },
     pricing: {
       heading: "தெளிவான ஆரம்ப விலைகள்",
-      sub: "கடையால் நேரடியாக புதுப்பிக்கப்படும் விலைகள். தையல் அடர்த்தி மற்றும் டிசைனைப் பொறுத்து இறுதி விலை மாறும்.",
       all: "அனைத்தும்",
       empty:
         "விலைப் பட்டியல் புதுப்பிக்கப்படுகிறது. இன்றைய விலையை அறிய வாட்ஸ்அப் செய்யவும்.",

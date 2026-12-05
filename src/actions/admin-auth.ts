@@ -1,32 +1,46 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { adminUsers } from "@/db/schema";
 import {
   clearAdminSessionCookie,
+  clearAuthNoticeCookie,
   createAdminSessionCookie,
-  verifyAdminPin,
+  getVerifiedNoticeEmailForActivation,
 } from "@/lib/auth";
-
-export interface AuthActionState {
-  error?: string;
-}
-
-export async function loginAdminAction(
-  _prevState: AuthActionState,
-  formData: FormData
-): Promise<AuthActionState> {
-  const pin = String(formData.get("pin") ?? "");
-
-  if (!verifyAdminPin(pin)) {
-    return { error: "Incorrect PIN. Check ADMIN_PIN in .env.local." };
-  }
-
-  await createAdminSessionCookie();
-  revalidatePath("/admin");
-  return {};
-}
 
 export async function logoutAdminAction(): Promise<void> {
   await clearAdminSessionCookie();
+  await clearAuthNoticeCookie();
   revalidatePath("/admin");
+}
+
+export async function clearAuthNoticeAction(): Promise<void> {
+  await clearAuthNoticeCookie();
+  revalidatePath("/admin");
+}
+
+export async function activateApprovedNoticeAction(): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  const verified = await getVerifiedNoticeEmailForActivation();
+  if (!verified) {
+    return {
+      ok: false,
+      error: "Approval not confirmed yet. Please sign in with Google again.",
+    };
+  }
+
+  await db
+    .update(adminUsers)
+    .set({ lastLoginAt: new Date() })
+    .where(eq(adminUsers.id, verified.id));
+
+  await clearAuthNoticeCookie();
+  await createAdminSessionCookie(verified.id, verified.email);
+  revalidatePath("/admin");
+  return { ok: true };
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { uploadImageToCloudinary } from "@/lib/cloudinary";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -28,8 +28,16 @@ export async function POST(request: Request) {
     }
 
     if (folderRaw === "orders" || folderRaw === "gallery") {
-      const authed = await isAdminAuthenticated();
-      if (!authed) {
+      const admin = await getCurrentAdmin();
+      const allowed =
+        admin !== null &&
+        (admin.isSuperAdmin ||
+          (folderRaw === "orders" && admin.permissions.includes("orders")) ||
+          (folderRaw === "gallery" &&
+            (admin.permissions.includes("gallery") ||
+              admin.permissions.includes("designs") ||
+              admin.permissions.includes("reviews"))));
+      if (!allowed) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
     }

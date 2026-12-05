@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { inquiries, orders } from "@/db/schema";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import {
   lookupOrderForTracking,
 } from "@/lib/orders";
@@ -58,8 +58,8 @@ export async function trackOrderAction(
 export async function createOrderAction(
   formData: FormData
 ): Promise<OrderActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   const parsed = orderSchema.safeParse({
@@ -115,8 +115,8 @@ export async function updateOrderStageAction(
   id: number,
   stage: OrderStageKey
 ): Promise<OrderActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   await db
@@ -132,8 +132,8 @@ export async function updateOrderDetailsAction(
   id: number,
   formData: FormData
 ): Promise<OrderActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   const parsed = orderPaymentSchema.safeParse({
@@ -160,8 +160,8 @@ export async function updateOrderDetailsAction(
 }
 
 export async function deleteOrderAction(id: number): Promise<OrderActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   await db.delete(orders).where(eq(orders.id, id));
@@ -172,8 +172,8 @@ export async function deleteOrderAction(id: number): Promise<OrderActionResult> 
 export async function settleAndDeliverOrderAction(
   id: number
 ): Promise<OrderActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   const rows = await db

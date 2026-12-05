@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { db } from "@/db";
 import { designs } from "@/db/schema";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { DESIGNS_CACHE_TAG } from "@/lib/orders";
 import { designSchema } from "@/lib/validations";
 
@@ -22,8 +22,8 @@ function invalidateDesigns() {
 export async function createDesignAction(
   formData: FormData
 ): Promise<DesignActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("designs"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   const parsed = designSchema.safeParse({
@@ -67,8 +67,8 @@ export async function toggleDesignAction(
   id: number,
   nextActive: boolean
 ): Promise<DesignActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("designs"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   await db
@@ -83,8 +83,8 @@ export async function toggleDesignAction(
 export async function deleteDesignAction(
   id: number
 ): Promise<DesignActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("designs"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   await db.delete(designs).where(eq(designs.id, id));

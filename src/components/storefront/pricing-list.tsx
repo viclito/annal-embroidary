@@ -90,9 +90,6 @@ export function PricingList({ items }: { items: PricingItem[] }) {
           <h2 className="display-tight text-3xl font-semibold text-[var(--ink)] sm:text-5xl">
             {t.pricing.heading}
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-[var(--muted)] sm:text-base">
-            {t.pricing.sub}
-          </p>
         </div>
 
         {items.length === 0 ? (

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { db } from "@/db";
 import { pricingItems } from "@/db/schema";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { PRICING_CACHE_TAG } from "@/lib/pricing";
 import { pricingItemSchema } from "@/lib/validations";
 
@@ -14,7 +14,7 @@ export interface PricingActionResult {
 }
 
 async function requireAdmin(): Promise<boolean> {
-  return isAdminAuthenticated();
+  return (await requireAdminPermission("prices")) !== null;
 }
 
 function invalidatePricingCache() {

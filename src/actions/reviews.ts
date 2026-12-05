@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import { db } from "@/db";
 import { reviews } from "@/db/schema";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { requireAdminPermission } from "@/lib/auth";
 import { REVIEWS_CACHE_TAG } from "@/lib/orders";
 import { reviewSchema } from "@/lib/validations";
 
@@ -22,8 +22,8 @@ function invalidateReviews() {
 export async function createReviewAction(
   formData: FormData
 ): Promise<ReviewActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("reviews"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   const parsed = reviewSchema.safeParse({
@@ -54,8 +54,8 @@ export async function toggleReviewAction(
   id: number,
   nextActive: boolean
 ): Promise<ReviewActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("reviews"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   await db
@@ -70,8 +70,8 @@ export async function toggleReviewAction(
 export async function deleteReviewAction(
   id: number
 ): Promise<ReviewActionResult> {
-  if (!(await isAdminAuthenticated())) {
-    return { ok: false, error: "Session expired. Please sign in again." };
+  if (!(await requireAdminPermission("reviews"))) {
+    return { ok: false, error: "Permission denied or session expired." };
   }
 
   await db.delete(reviews).where(eq(reviews.id, id));
