@@ -17,6 +17,7 @@ function invalidateGallery() {
   updateTag(GALLERY_CACHE_TAG);
   revalidatePath("/");
   revalidatePath("/admin");
+  revalidatePath("/admin/gallery");
 }
 
 export async function createGalleryItemAction(

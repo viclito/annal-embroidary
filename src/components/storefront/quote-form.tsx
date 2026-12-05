@@ -205,6 +205,27 @@ export function QuoteAndVisitSection({
                   </div>
                 </div>
 
+                <div>
+                  <label
+                    htmlFor="email"
+                    className="block text-xs font-medium text-[var(--ink)]"
+                  >
+                    {t.quote.emailLabel}
+                  </label>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    placeholder={t.quote.emailPh}
+                    className="mt-1.5 w-full rounded-2xl border border-[#b5a4c8]/40 bg-white px-4 py-3.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]/55 focus:border-[var(--accent)] focus:outline-none"
+                  />
+                  {state.fieldErrors?.email ? (
+                    <p className="mt-1.5 text-xs text-red-600">
+                      {state.fieldErrors.email}
+                    </p>
+                  ) : null}
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label

@@ -71,7 +71,8 @@ export async function approveAdminUserAction(
     })
     .where(eq(adminUsers.id, target.id));
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/team");
   return { ok: true };
 }
 
@@ -115,7 +116,8 @@ export async function declineAdminUserAction(
     })
     .where(eq(adminUsers.id, target.id));
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/team");
   return { ok: true };
 }
 
@@ -141,6 +143,7 @@ export async function deleteAdminUserAction(
   }
 
   await db.delete(adminUsers).where(eq(adminUsers.id, target.id));
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/team");
   return { ok: true };
 }

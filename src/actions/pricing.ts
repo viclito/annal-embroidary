@@ -21,6 +21,7 @@ function invalidatePricingCache() {
   updateTag(PRICING_CACHE_TAG);
   revalidatePath("/");
   revalidatePath("/admin");
+  revalidatePath("/admin/prices");
 }
 
 export async function updatePricingItemAction(

@@ -14,12 +14,12 @@ import {
 export async function logoutAdminAction(): Promise<void> {
   await clearAdminSessionCookie();
   await clearAuthNoticeCookie();
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
 }
 
 export async function clearAuthNoticeAction(): Promise<void> {
   await clearAuthNoticeCookie();
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
 }
 
 export async function activateApprovedNoticeAction(): Promise<{
@@ -41,6 +41,6 @@ export async function activateApprovedNoticeAction(): Promise<{
 
   await clearAuthNoticeCookie();
   await createAdminSessionCookie(verified.id, verified.email);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return { ok: true };
 }

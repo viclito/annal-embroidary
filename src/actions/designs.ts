@@ -17,6 +17,8 @@ function invalidateDesigns() {
   updateTag(DESIGNS_CACHE_TAG);
   revalidatePath("/");
   revalidatePath("/admin");
+  revalidatePath("/admin/designs");
+  revalidatePath("/admin/orders");
 }
 
 export async function createDesignAction(

@@ -17,6 +17,7 @@ function invalidateReviews() {
   updateTag(REVIEWS_CACHE_TAG);
   revalidatePath("/");
   revalidatePath("/admin");
+  revalidatePath("/admin/reviews");
 }
 
 export async function createReviewAction(

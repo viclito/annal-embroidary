@@ -1,3 +1,4 @@
+import { cache } from "react";
 import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { io } from "next/cache";
@@ -195,52 +196,54 @@ export async function verifyAndConsumeOAuthState(
   );
 }
 
-export async function getCurrentAdmin(): Promise<AdminSessionUser | null> {
-  await io();
-  const store = await cookies();
-  const token = store.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return null;
+export const getCurrentAdmin = cache(
+  async (): Promise<AdminSessionUser | null> => {
+    await io();
+    const store = await cookies();
+    const token = store.get(SESSION_COOKIE_NAME)?.value;
+    if (!token) return null;
 
-  const parsed = verifyJsonToken<{
-    userId: number;
-    email: string;
-    exp: number;
-  }>(token);
-  if (!parsed || typeof parsed.userId !== "number" || !parsed.email) {
-    return null;
+    const parsed = verifyJsonToken<{
+      userId: number;
+      email: string;
+      exp: number;
+    }>(token);
+    if (!parsed || typeof parsed.userId !== "number" || !parsed.email) {
+      return null;
+    }
+
+    const rows = await db
+      .select()
+      .from(adminUsers)
+      .where(eq(adminUsers.id, parsed.userId))
+      .limit(1);
+
+    const user = rows[0];
+    if (!user) return null;
+
+    const normalizedEmail = user.email.trim().toLowerCase();
+    if (normalizedEmail !== parsed.email.trim().toLowerCase()) {
+      return null;
+    }
+
+    const isSuper =
+      user.isSuperAdmin && normalizedEmail === SUPER_ADMIN_EMAIL;
+
+    if (!isSuper && user.status !== "approved") {
+      return null;
+    }
+
+    return {
+      id: user.id,
+      email: normalizedEmail,
+      name: user.name || normalizedEmail,
+      avatarUrl: user.avatarUrl,
+      isSuperAdmin: isSuper,
+      roleLabel: isSuper ? "Super Admin" : user.roleLabel || "Admin",
+      permissions: normalizePermissions(user.permissions, isSuper),
+    };
   }
-
-  const rows = await db
-    .select()
-    .from(adminUsers)
-    .where(eq(adminUsers.id, parsed.userId))
-    .limit(1);
-
-  const user = rows[0];
-  if (!user) return null;
-
-  const normalizedEmail = user.email.trim().toLowerCase();
-  if (normalizedEmail !== parsed.email.trim().toLowerCase()) {
-    return null;
-  }
-
-  const isSuper =
-    user.isSuperAdmin && normalizedEmail === SUPER_ADMIN_EMAIL;
-
-  if (!isSuper && user.status !== "approved") {
-    return null;
-  }
-
-  return {
-    id: user.id,
-    email: normalizedEmail,
-    name: user.name || normalizedEmail,
-    avatarUrl: user.avatarUrl,
-    isSuperAdmin: isSuper,
-    roleLabel: isSuper ? "Super Admin" : user.roleLabel || "Admin",
-    permissions: normalizePermissions(user.permissions, isSuper),
-  };
-}
+);
 
 export async function getAuthNotice(): Promise<ResolvedAuthNotice | null> {
   await io();

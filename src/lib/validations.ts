@@ -14,12 +14,24 @@ export const pricingItemSchema = z.object({
   sortOrder: z.coerce.number().int().min(0).max(999).default(0),
 });
 
+const optionalEmailSchema = z
+  .string()
+  .trim()
+  .max(120)
+  .refine(
+    (val) => val === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val),
+    "Enter a valid email address"
+  )
+  .transform((val) => val.toLowerCase())
+  .default("");
+
 export const inquirySchema = z.object({
   customerName: z.string().trim().min(2, "Please enter your name").max(80),
   phone: z
     .string()
     .trim()
     .regex(/^[0-9+\-\s]{8,16}$/, "Enter a valid phone or WhatsApp number"),
+  email: optionalEmailSchema,
   workType: z.string().trim().min(2, "Select a work type").max(100),
   neededBy: z.string().trim().max(40).default(""),
   notes: z.string().trim().max(300).default(""),
@@ -51,6 +63,7 @@ export const orderSchema = z
       .string()
       .trim()
       .regex(/^[0-9+\-\s]{8,16}$/, "Enter a valid phone number"),
+    customerEmail: optionalEmailSchema,
     workType: z.string().trim().min(2, "Work type is required").max(100),
     stage: z.enum(STAGE_KEYS).default("received"),
     totalAmount: z.coerce
@@ -145,4 +158,49 @@ export const designSchema = z.object({
     )
     .default(""),
   threadNotes: z.string().trim().max(300).default(""),
+});
+
+export const orderFullUpdateSchema = z
+  .object({
+    customerName: z.string().trim().min(2, "Customer name is required").max(80),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^[0-9+\-\s]{8,16}$/, "Enter a valid phone number"),
+    customerEmail: optionalEmailSchema,
+    workType: z.string().trim().min(2, "Work type is required").max(100),
+    stage: z.enum(STAGE_KEYS),
+    totalAmount: z.coerce.number().int().min(0).max(500000),
+    advanceAmount: z.coerce.number().int().min(0).max(500000),
+    dueDate: z.string().trim().max(40).default(""),
+    referenceImageUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (val) =>
+          val === "" ||
+          val.startsWith("https://res.cloudinary.com/") ||
+          val.startsWith("/images/"),
+        "Invalid image URL"
+      )
+      .default(""),
+    designNotes: z.string().trim().max(300).default(""),
+  })
+  .refine(
+    (data) => data.advanceAmount <= data.totalAmount || data.totalAmount === 0,
+    {
+      message: "Advance cannot exceed total amount",
+      path: ["advanceAmount"],
+    }
+  );
+
+export const customerUpdateSchema = z.object({
+  name: z.string().trim().min(2, "Name is required").max(80),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\-\s]{8,16}$/, "Enter a valid phone number"),
+  email: optionalEmailSchema,
+  notes: z.string().trim().max(300).default(""),
 });

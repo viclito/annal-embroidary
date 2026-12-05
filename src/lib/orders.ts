@@ -1,16 +1,23 @@
-import { desc, eq, ilike } from "drizzle-orm";
+import { and, count, desc, eq, gt, ilike, ne } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import {
+  adminUsers,
+  customers,
   designs,
   galleryItems,
+  inquiries,
+  notificationLogs,
   orders,
+  pricingItems,
   reviews,
   type DesignItem,
   type GalleryItem,
+  type NotificationLog,
   type Order,
   type Review,
 } from "@/db/schema";
+import { getCustomerOrderHistory } from "@/lib/customers";
 import {
   getPaymentSummary,
   type TrackedOrderView,
@@ -137,4 +144,115 @@ export async function getPublicDesigns(): Promise<DesignItem[]> {
 
 export async function getAllDesignsForAdmin(): Promise<DesignItem[]> {
   return db.select().from(designs).orderBy(desc(designs.createdAt));
+}
+
+export interface AdminSidebarCounts {
+  ordersTotal: number;
+  activeOrdersCount: number;
+  debtOrdersCount: number;
+  customersCount: number;
+  inquiriesCount: number;
+  galleryCount: number;
+  designsCount: number;
+  reviewsCount: number;
+  pendingAdminsCount: number;
+  pricesTotal: number;
+  categoryCounts: Array<[string, number]>;
+}
+
+export async function getAdminSidebarCounts(
+  includePendingAdmins: boolean
+): Promise<AdminSidebarCounts> {
+  const [
+    [ordersAgg],
+    [activeAgg],
+    [debtAgg],
+    [customersAgg],
+    [inquiriesAgg],
+    [galleryAgg],
+    [designsAgg],
+    [reviewsAgg],
+    pendingAggRows,
+    priceCategories,
+  ] = await Promise.all([
+    db.select({ n: count() }).from(orders),
+    db
+      .select({ n: count() })
+      .from(orders)
+      .where(ne(orders.stage, "picked_up")),
+    db
+      .select({ n: count() })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.stage, "picked_up"),
+          gt(orders.totalAmount, orders.advanceAmount)
+        )
+      ),
+    db.select({ n: count() }).from(customers),
+    db.select({ n: count() }).from(inquiries),
+    db.select({ n: count() }).from(galleryItems),
+    db.select({ n: count() }).from(designs),
+    db.select({ n: count() }).from(reviews),
+    includePendingAdmins
+      ? db
+          .select({ n: count() })
+          .from(adminUsers)
+          .where(eq(adminUsers.status, "pending"))
+      : Promise.resolve([{ n: 0 }]),
+    db.select({ category: pricingItems.category }).from(pricingItems),
+  ]);
+
+  const catMap = new Map<string, number>();
+  for (const row of priceCategories) {
+    catMap.set(row.category, (catMap.get(row.category) ?? 0) + 1);
+  }
+
+  return {
+    ordersTotal: Number(ordersAgg?.n ?? 0),
+    activeOrdersCount: Number(activeAgg?.n ?? 0),
+    debtOrdersCount: Number(debtAgg?.n ?? 0),
+    customersCount: Number(customersAgg?.n ?? 0),
+    inquiriesCount: Number(inquiriesAgg?.n ?? 0),
+    galleryCount: Number(galleryAgg?.n ?? 0),
+    designsCount: Number(designsAgg?.n ?? 0),
+    reviewsCount: Number(reviewsAgg?.n ?? 0),
+    pendingAdminsCount: Number(pendingAggRows[0]?.n ?? 0),
+    pricesTotal: priceCategories.length,
+    categoryCounts: Array.from(catMap.entries()),
+  };
+}
+
+export async function getOrderDetailForAdmin(id: number): Promise<{
+  order: Order;
+  customerHistory: Order[];
+  logs: NotificationLog[];
+} | null> {
+  const order = await getOrderByIdForAdmin(id);
+  if (!order) return null;
+
+  const [{ orders: customerHistory }, logs] = await Promise.all([
+    getCustomerOrderHistory({
+      customerId: order.customerId,
+      phone: order.phone,
+    }),
+    db
+      .select()
+      .from(notificationLogs)
+      .where(eq(notificationLogs.orderId, order.id))
+      .orderBy(desc(notificationLogs.createdAt))
+      .limit(20),
+  ]);
+
+  return { order, customerHistory, logs };
+}
+
+export async function getRecentNotificationLogs(
+  limitCount = 25
+): Promise<NotificationLog[]> {
+  return db
+    .select()
+    .from(notificationLogs)
+    .orderBy(desc(notificationLogs.createdAt))
+    .limit(limitCount);
 }

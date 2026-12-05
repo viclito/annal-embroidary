@@ -3,16 +3,31 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { inquiries, orders } from "@/db/schema";
+import { inquiries, notificationLogs, orders } from "@/db/schema";
 import { requireAdminPermission } from "@/lib/auth";
+import { upsertCustomerFromOrder } from "@/lib/customers";
 import {
-  lookupOrderForTracking,
-} from "@/lib/orders";
+  appendSlotForToday,
+  getCurrentDebtSlot,
+  getSlotDisplayLabel,
+  runScheduledDebtReminders,
+} from "@/lib/debt-reminders";
 import {
+  sendDebtReminderEmailsForOrder,
+  sendOrderCompletedEmail,
+  sendOrderCreatedEmail,
+} from "@/lib/mailer";
+import { lookupOrderForTracking } from "@/lib/orders";
+import {
+  getTodayIstIso,
   type OrderStageKey,
   type TrackedOrderView,
 } from "@/lib/order-utils";
-import { orderPaymentSchema, orderSchema } from "@/lib/validations";
+import {
+  orderFullUpdateSchema,
+  orderPaymentSchema,
+  orderSchema,
+} from "@/lib/validations";
 
 export interface OrderActionResult {
   ok: boolean;
@@ -23,6 +38,17 @@ export interface TrackOrderState {
   searched?: boolean;
   error?: string;
   order?: TrackedOrderView | null;
+}
+
+function revalidateOrderPaths(orderId?: number) {
+  revalidatePath("/admin");
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/quotes");
+  revalidatePath("/admin/shop");
+  if (orderId) {
+    revalidatePath(`/admin/orders/${orderId}`);
+  }
 }
 
 export async function trackOrderAction(
@@ -66,6 +92,7 @@ export async function createOrderAction(
     orderCode: formData.get("orderCode"),
     customerName: formData.get("customerName"),
     phone: formData.get("phone"),
+    customerEmail: formData.get("customerEmail") ?? "",
     workType: formData.get("workType"),
     stage: formData.get("stage") ?? "received",
     totalAmount: formData.get("totalAmount") ?? 0,
@@ -95,10 +122,24 @@ export async function createOrderAction(
     };
   }
 
+  const customer = await upsertCustomerFromOrder({
+    name: parsed.data.customerName,
+    phone: parsed.data.phone,
+    email: parsed.data.customerEmail,
+  });
+
   const inquiryIdRaw = formData.get("inquiryId");
   const inquiryId = inquiryIdRaw ? Number(inquiryIdRaw) : null;
 
-  await db.insert(orders).values(parsed.data);
+  const [created] = await db
+    .insert(orders)
+    .values({
+      ...parsed.data,
+      customerId: customer.id,
+      customerEmail: parsed.data.customerEmail || customer.email,
+      deliveredAt: parsed.data.stage === "picked_up" ? new Date() : null,
+    })
+    .returning();
 
   if (inquiryId && Number.isInteger(inquiryId)) {
     await db
@@ -107,7 +148,9 @@ export async function createOrderAction(
       .where(eq(inquiries.id, inquiryId));
   }
 
-  revalidatePath("/admin");
+  await sendOrderCreatedEmail(created).catch(() => {});
+
+  revalidateOrderPaths(created.id);
   return { ok: true };
 }
 
@@ -119,12 +162,38 @@ export async function updateOrderStageAction(
     return { ok: false, error: "Permission denied or session expired." };
   }
 
-  await db
-    .update(orders)
-    .set({ stage, updatedAt: new Date() })
-    .where(eq(orders.id, id));
+  const existingRows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1);
+  const existing = existingRows[0];
+  if (!existing) {
+    return { ok: false, error: "Order not found." };
+  }
 
-  revalidatePath("/admin");
+  const [updated] = await db
+    .update(orders)
+    .set({
+      stage,
+      deliveredAt:
+        stage === "picked_up"
+          ? existing.deliveredAt ?? new Date()
+          : existing.deliveredAt,
+      updatedAt: new Date(),
+    })
+    .where(eq(orders.id, id))
+    .returning();
+
+  if (
+    updated &&
+    existing.stage !== stage &&
+    (stage === "ready_for_pickup" || stage === "picked_up")
+  ) {
+    await sendOrderCompletedEmail(updated).catch(() => {});
+  }
+
+  revalidateOrderPaths(id);
   return { ok: true };
 }
 
@@ -155,7 +224,79 @@ export async function updateOrderDetailsAction(
     .set({ ...parsed.data, updatedAt: new Date() })
     .where(eq(orders.id, id));
 
-  revalidatePath("/admin");
+  revalidateOrderPaths(id);
+  return { ok: true };
+}
+
+export async function updateOrderFullAction(
+  id: number,
+  formData: FormData
+): Promise<OrderActionResult> {
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
+  }
+
+  const existingRows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1);
+  const existing = existingRows[0];
+  if (!existing) {
+    return { ok: false, error: "Order not found." };
+  }
+
+  const parsed = orderFullUpdateSchema.safeParse({
+    customerName: formData.get("customerName"),
+    phone: formData.get("phone"),
+    customerEmail: formData.get("customerEmail") ?? "",
+    workType: formData.get("workType"),
+    stage: formData.get("stage") ?? existing.stage,
+    totalAmount: formData.get("totalAmount") ?? 0,
+    advanceAmount: formData.get("advanceAmount") ?? 0,
+    dueDate: formData.get("dueDate") ?? "",
+    referenceImageUrl: formData.get("referenceImageUrl") ?? "",
+    designNotes: formData.get("designNotes") ?? "",
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid order details.",
+    };
+  }
+
+  const customer = await upsertCustomerFromOrder({
+    name: parsed.data.customerName,
+    phone: parsed.data.phone,
+    email: parsed.data.customerEmail,
+  });
+
+  const [updated] = await db
+    .update(orders)
+    .set({
+      ...parsed.data,
+      customerId: customer.id,
+      customerEmail: parsed.data.customerEmail || customer.email,
+      deliveredAt:
+        parsed.data.stage === "picked_up"
+          ? existing.deliveredAt ?? new Date()
+          : existing.deliveredAt,
+      updatedAt: new Date(),
+    })
+    .where(eq(orders.id, id))
+    .returning();
+
+  if (
+    updated &&
+    existing.stage !== parsed.data.stage &&
+    (parsed.data.stage === "ready_for_pickup" ||
+      parsed.data.stage === "picked_up")
+  ) {
+    await sendOrderCompletedEmail(updated).catch(() => {});
+  }
+
+  revalidateOrderPaths(id);
   return { ok: true };
 }
 
@@ -165,7 +306,7 @@ export async function deleteOrderAction(id: number): Promise<OrderActionResult> 
   }
 
   await db.delete(orders).where(eq(orders.id, id));
-  revalidatePath("/admin");
+  revalidateOrderPaths(id);
   return { ok: true };
 }
 
@@ -186,15 +327,145 @@ export async function settleAndDeliverOrderAction(
     return { ok: false, error: "Order not found." };
   }
 
-  await db
+  const [updated] = await db
     .update(orders)
     .set({
       advanceAmount: existing.totalAmount,
       stage: "picked_up",
+      deliveredAt: existing.deliveredAt ?? new Date(),
       updatedAt: new Date(),
+    })
+    .where(eq(orders.id, id))
+    .returning();
+
+  if (updated) {
+    await sendOrderCompletedEmail(updated).catch(() => {});
+  }
+
+  revalidateOrderPaths(id);
+  return { ok: true };
+}
+
+export async function deliverWithDebtAction(
+  id: number
+): Promise<OrderActionResult> {
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
+  }
+
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1);
+  const existing = rows[0];
+  if (!existing) {
+    return { ok: false, error: "Order not found." };
+  }
+
+  const [updated] = await db
+    .update(orders)
+    .set({
+      stage: "picked_up",
+      deliveredAt: existing.deliveredAt ?? new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(orders.id, id))
+    .returning();
+
+  if (updated) {
+    await sendOrderCompletedEmail(updated).catch(() => {});
+  }
+
+  revalidateOrderPaths(id);
+  return { ok: true };
+}
+
+export async function markDebtWhatsappSentAction(
+  id: number
+): Promise<OrderActionResult> {
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
+  }
+
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1);
+  const existing = rows[0];
+  if (!existing) {
+    return { ok: false, error: "Order not found." };
+  }
+
+  const todayIst = getTodayIstIso();
+  const slot = getCurrentDebtSlot();
+  const next = appendSlotForToday(
+    existing.debtWhatsappDateIst,
+    existing.debtWhatsappSlots,
+    todayIst,
+    slot
+  );
+
+  await db
+    .update(orders)
+    .set({
+      lastDebtWhatsappAt: new Date(),
+      debtWhatsappDateIst: next.dateIst,
+      debtWhatsappSlots: next.slots,
     })
     .where(eq(orders.id, id));
 
-  revalidatePath("/admin");
+  await db.insert(notificationLogs).values({
+    orderId: existing.id,
+    orderCode: existing.orderCode,
+    channel: "whatsapp",
+    eventType: "debt_reminder",
+    recipient: existing.phone,
+    subject: `${getSlotDisplayLabel(slot)} WhatsApp debt reminder`,
+    status: "sent",
+  });
+
+  revalidateOrderPaths(id);
   return { ok: true };
+}
+
+export async function sendOrderDebtEmailNowAction(
+  id: number
+): Promise<OrderActionResult> {
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
+  }
+
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1);
+  const existing = rows[0];
+  if (!existing) {
+    return { ok: false, error: "Order not found." };
+  }
+
+  const slotLabel = getSlotDisplayLabel(getCurrentDebtSlot());
+  const res = await sendDebtReminderEmailsForOrder(existing, slotLabel);
+  revalidateOrderPaths(id);
+  return res;
+}
+
+export async function runDebtEmailRemindersNowAction(): Promise<{
+  ok: boolean;
+  error?: string;
+  sentCount?: number;
+  skippedCount?: number;
+  failedCount?: number;
+  slot?: string;
+}> {
+  if (!(await requireAdminPermission("orders"))) {
+    return { ok: false, error: "Permission denied or session expired." };
+  }
+
+  const summary = await runScheduledDebtReminders();
+  revalidateOrderPaths();
+  return { ok: true, ...summary };
 }

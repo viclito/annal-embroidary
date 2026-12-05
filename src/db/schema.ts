@@ -36,6 +36,7 @@ export const inquiries = pgTable("inquiries", {
   id: serial("id").primaryKey(),
   customerName: text("customer_name").notNull(),
   phone: text("phone").notNull(),
+  email: text("email").notNull().default(""),
   workType: text("work_type").notNull(),
   notes: text("notes").notNull().default(""),
   neededBy: text("needed_by").notNull().default(""),
@@ -44,11 +45,26 @@ export const inquiries = pgTable("inquiries", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const customers = pgTable("customers", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  phone: text("phone").notNull(),
+  phoneNormalized: text("phone_normalized").notNull().unique(),
+  email: text("email").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const orders = pgTable("orders", {
   id: serial("id").primaryKey(),
   orderCode: text("order_code").notNull().unique(),
+  customerId: integer("customer_id").references(() => customers.id, {
+    onDelete: "set null",
+  }),
   customerName: text("customer_name").notNull(),
   phone: text("phone").notNull(),
+  customerEmail: text("customer_email").notNull().default(""),
   workType: text("work_type").notNull(),
   stage: text("stage").notNull().default("received"),
   totalAmount: integer("total_amount").notNull().default(0),
@@ -56,8 +72,29 @@ export const orders = pgTable("orders", {
   dueDate: text("due_date").notNull().default(""),
   referenceImageUrl: text("reference_image_url").notNull().default(""),
   designNotes: text("design_notes").notNull().default(""),
+  deliveredAt: timestamp("delivered_at"),
+  lastDebtWhatsappAt: timestamp("last_debt_whatsapp_at"),
+  debtWhatsappDateIst: text("debt_whatsapp_date_ist").notNull().default(""),
+  debtWhatsappSlots: text("debt_whatsapp_slots").notNull().default(""),
+  debtEmailDateIst: text("debt_email_date_ist").notNull().default(""),
+  debtEmailSlots: text("debt_email_slots").notNull().default(""),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const notificationLogs = pgTable("notification_logs", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").references(() => orders.id, {
+    onDelete: "cascade",
+  }),
+  orderCode: text("order_code").notNull().default(""),
+  channel: text("channel").notNull(),
+  eventType: text("event_type").notNull(),
+  recipient: text("recipient").notNull(),
+  subject: text("subject").notNull().default(""),
+  status: text("status").notNull().default("sent"),
+  errorMessage: text("error_message").notNull().default(""),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const galleryItems = pgTable("gallery_items", {
@@ -118,3 +155,5 @@ export type GalleryItem = typeof galleryItems.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
 export type DesignItem = typeof designs.$inferSelect;
 export type AdminUser = typeof adminUsers.$inferSelect;
+export type Customer = typeof customers.$inferSelect;
+export type NotificationLog = typeof notificationLogs.$inferSelect;
