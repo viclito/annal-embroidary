@@ -3,7 +3,7 @@
   "crons": [
     {
       "path": "/api/cron/debt-reminders",
-      "schedule": "30 4,12 * * *"
+      "schedule": "30 4 * * *"
     }
   ]
 }

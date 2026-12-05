@@ -69,7 +69,7 @@ export default async function AdminShopPage() {
           <div className="flex justify-between py-3">
             <dt className="text-[#645975]">Debt Reminder Schedule</dt>
             <dd className="font-medium text-[#191421]">
-              2× Daily (10:00 AM &amp; 6:00 PM IST)
+              Daily (10:00 AM IST)
             </dd>
           </div>
         </dl>
